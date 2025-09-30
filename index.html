@@ -5,6 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>3D Periodic Table of Elements</title>
     <link rel="stylesheet" href="styles.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.164.1/build/three.module.js",
+          "three/examples/jsm/controls/OrbitControls.js": "https://unpkg.com/three@0.164.1/examples/jsm/controls/OrbitControls.js"
+        }
+      }
+    </script>
   </head>
   <body>
     <div id="ui">
@@ -40,6 +48,28 @@
         <span class="legend-chip actinoid" data-category="actinoid"
           >Actinide</span
         >
+      </div>
+      <div id="control-panel">
+        <div class="control-menu" id="layout-menu">
+          <div class="menu-title">Layouts</div>
+          <div class="menu-actions">
+            <button class="menu-chip layout-button active" data-layout="table">Floating Grid</button>
+            <button class="menu-chip layout-button" data-layout="wall">Wall Grid</button>
+            <button class="menu-chip layout-button" data-layout="sphere">Sphere</button>
+            <button class="menu-chip layout-button" data-layout="pyramid">Pyramid</button>
+            <button class="menu-chip layout-button" data-layout="helix">Helix</button>
+          </div>
+        </div>
+        <div class="control-menu" id="camera-menu">
+          <div class="menu-title">Camera</div>
+          <div class="menu-actions">
+            <button class="menu-chip" data-camera="zoom-in">Zoom In</button>
+            <button class="menu-chip" data-camera="zoom-out">Zoom Out</button>
+            <button class="menu-chip" data-camera="tilt-up">Tilt Up</button>
+            <button class="menu-chip" data-camera="tilt-down">Tilt Down</button>
+            <button class="menu-chip" data-camera="reset">Reset View</button>
+          </div>
+        </div>
       </div>
       <div id="tooltip" hidden>
         <div id="tooltip-symbol"></div>

@@ -1,5 +1,5 @@
-import * as THREE from "https://unpkg.com/three@0.164.1/build/three.module.js";
-import { OrbitControls } from "https://unpkg.com/three@0.164.1/examples/jsm/controls/OrbitControls.js";
+﻿import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { elements } from "./elements.js";
 
 const canvas = document.getElementById("scene");
@@ -37,6 +37,8 @@ controls.minDistance = 18;
 controls.maxDistance = 200;
 controls.maxPolarAngle = Math.PI / 2.05;
 controls.target.set(0, 0, 0);
+const initialCameraPosition = camera.position.clone();
+const initialTarget = controls.target.clone();
 
 scene.add(new THREE.AmbientLight(0xcad6ff, 0.55));
 
@@ -81,8 +83,17 @@ const tileHeight = 2;
 const tileDepth = 0.18;
 const tileSpacing = 2.15;
 
+const layoutAnchors = {
+  table: new THREE.Vector3(0, -tileHeight * 0.5, 0),
+  wall: new THREE.Vector3(0, 5.5, -6),
+  sphere: new THREE.Vector3(0, 0, 0),
+  pyramid: new THREE.Vector3(0, -1.5, -3),
+  helix: new THREE.Vector3(0, 0, 0),
+};
+
 const tableGroup = new THREE.Group();
-tableGroup.position.y = -tileHeight * 0.5;
+const groupTarget = layoutAnchors.table.clone();
+tableGroup.position.copy(groupTarget);
 scene.add(tableGroup);
 
 const boxGeometry = new THREE.BoxGeometry(tileWidth, tileHeight, tileDepth);
@@ -92,6 +103,7 @@ const raycaster = new THREE.Raycaster();
 let hovered = null;
 let pointerScreen = { x: 0, y: 0 };
 let activeFilter = null;
+let layoutMode = "table";
 
 function getCategory(element) {
   if (halogens.has(element.number)) return "halogen";
@@ -106,7 +118,7 @@ function colorFor(element) {
 
 function formatMass(value) {
   const num = Number(value);
-  if (!Number.isFinite(num)) return "�";
+  if (!Number.isFinite(num)) return "???";
   const precision = num < 10 ? 4 : 2;
   const rounded = num.toFixed(precision);
   return parseFloat(rounded).toString();
@@ -159,7 +171,12 @@ function createLabelTexture(element, colorHex) {
   return texture;
 }
 
-function computePosition(element) {
+const origin = new THREE.Vector3(0, 0, 0);
+const upVector = new THREE.Vector3(0, 1, 0);
+const baseForward = new THREE.Vector3(0, 0, 1);
+const lookAtMatrix = new THREE.Matrix4();
+
+function resolveGridCoordinates(element) {
   let column = element.group ?? null;
   let row = element.period ?? null;
   const categoryKey = getCategory(element);
@@ -174,10 +191,84 @@ function computePosition(element) {
     column = 1;
   }
 
-  const x = (column - 9.5) * tileSpacing;
-  const z = (row - 5) * tileSpacing;
-  const y = Math.sin(column * 0.4 + row * 0.25) * 0.5;
-  return new THREE.Vector3(x, y, z);
+  return { column, row };
+}
+
+const layoutComputers = {
+  table(element) {
+    const { column, row } = resolveGridCoordinates(element);
+    const x = (column - 9.5) * tileSpacing;
+    const z = (row - 5) * tileSpacing;
+    const y = Math.sin(column * 0.4 + row * 0.25) * 0.5;
+    return new THREE.Vector3(x, y, z);
+  },
+  wall(element) {
+    const { column, row } = resolveGridCoordinates(element);
+    const x = (column - 9.5) * tileSpacing * 1.05;
+    const y = (4.5 - row) * tileSpacing * 1.1;
+    const z = -6;
+    return new THREE.Vector3(x, y, z);
+  },
+  sphere(element) {
+    const index = element.number - 1;
+    const total = elements.length;
+    const offset = 2 / total;
+    const y = index * offset - 1 + offset / 2;
+    const radius = 42;
+    const phi = Math.acos(Math.max(-1, Math.min(1, y)));
+    const theta = Math.PI * (1 + Math.sqrt(5)) * index;
+    const r = Math.sin(phi);
+    return new THREE.Vector3(
+      Math.cos(theta) * r * radius,
+      Math.cos(phi) * radius,
+      Math.sin(theta) * r * radius
+    );
+  },
+  pyramid(element) {
+    const { column, row } = resolveGridCoordinates(element);
+    const level = row - 1;
+    const widthScale = Math.max(0.35, 1 - level * 0.08);
+    const x = (column - 9.5) * tileSpacing * widthScale * 1.2;
+    const y = (4.5 - row) * tileSpacing * 0.9 + level * 0.25;
+    const z = level * tileSpacing * -0.9;
+    return new THREE.Vector3(x, y, z);
+  },
+  helix(element) {
+    const index = element.number - 1;
+    const angle = index * 0.42;
+    const radius = 28;
+    const height = (index - elements.length / 2) * 0.75;
+    return new THREE.Vector3(
+      Math.cos(angle) * radius,
+      height,
+      Math.sin(angle) * radius
+    );
+  },
+};
+
+const orientationComputers = {
+  sphere(position) {
+    lookAtMatrix.lookAt(position, origin, upVector);
+    return new THREE.Quaternion().setFromRotationMatrix(lookAtMatrix);
+  },
+  helix(position) {
+    const outward = new THREE.Vector3(position.x, 0, position.z);
+    if (outward.lengthSq() < 1e-4) {
+      return new THREE.Quaternion();
+    }
+    outward.normalize();
+    return new THREE.Quaternion().setFromUnitVectors(baseForward, outward);
+  },
+};
+
+function computeTransform(element, mode) {
+  const selector = layoutComputers[mode] ?? layoutComputers.table;
+  const position = selector(element);
+  const orientationFactory = orientationComputers[mode];
+  const quaternion = orientationFactory
+    ? orientationFactory(position.clone())
+    : new THREE.Quaternion();
+  return { position, quaternion };
 }
 
 function createTile(element) {
@@ -210,12 +301,88 @@ function createTile(element) {
   const tile = new THREE.Mesh(boxGeometry, materials);
   tile.castShadow = true;
   tile.receiveShadow = false;
-  tile.userData = { element, category, labelTexture, frontMaterial };
-  tile.position.copy(computePosition(element));
+
+  const transform = computeTransform(element, layoutMode);
+  tile.position.copy(transform.position);
+  tile.quaternion.copy(transform.quaternion);
+
+  tile.userData = {
+    element,
+    category,
+    labelTexture,
+    frontMaterial,
+    targetPosition: transform.position.clone(),
+    targetQuaternion: transform.quaternion.clone(),
+  };
+
   tableGroup.add(tile);
 }
 
 elements.forEach(createTile);
+function updateLayoutTargets(mode) {
+  tableGroup.children.forEach((child) => {
+    const { element } = child.userData;
+    const { position, quaternion } = computeTransform(element, mode);
+    child.userData.targetPosition = position;
+    child.userData.targetQuaternion = quaternion;
+  });
+}
+
+const controlPanel = document.getElementById("control-panel");
+const layoutMenu = document.getElementById("layout-menu");
+const cameraMenu = document.getElementById("camera-menu");
+
+function setActiveLayoutButton(mode) {
+  layoutMenu
+    ?.querySelectorAll(".layout-button")
+    .forEach((button) =>
+      button.classList.toggle("active", button.dataset.layout === mode)
+    );
+}
+
+function applyLayout(mode) {
+  if (!layoutComputers[mode]) return;
+  layoutMode = mode;
+  const anchor = layoutAnchors[layoutMode] ?? origin;
+  groupTarget.copy(anchor);
+  updateLayoutTargets(layoutMode);
+  setActiveLayoutButton(layoutMode);
+  setHover(null);
+  refreshVisibility();
+}
+
+function zoomCamera(multiplier) {
+  const offset = new THREE.Vector3().subVectors(
+    camera.position,
+    controls.target
+  );
+  const distance = offset.length();
+  if (distance <= 0.0001) return;
+  const minimum = controls.minDistance ?? 0.1;
+  const maximum = Number.isFinite(controls.maxDistance)
+    ? controls.maxDistance
+    : distance * 5;
+  const nextDistance = THREE.MathUtils.clamp(
+    distance * multiplier,
+    minimum,
+    maximum
+  );
+  offset.setLength(nextDistance);
+  camera.position.copy(controls.target).add(offset);
+  controls.update();
+}
+
+function tiltCamera(deltaDegrees) {
+  const radians = THREE.MathUtils.degToRad(deltaDegrees);
+  controls.rotateUp(radians);
+  controls.update();
+}
+
+function resetCameraView() {
+  camera.position.copy(initialCameraPosition);
+  controls.target.copy(initialTarget);
+  controls.update();
+}
 
 function updateTooltip(target) {
   if (!target) {
@@ -225,10 +392,9 @@ function updateTooltip(target) {
   const { element } = target.userData;
   tooltip.hidden = false;
   tooltipSymbol.textContent = element.symbol;
-  tooltipName.textContent = `${element.name} � ${element.number}`;
-  tooltipDetails.innerText = `Atomic mass: ${formatMass(
+  tooltipName.textContent = `${element.name} (${
     element.atomicMass
-  )} u\nGroup: ${element.group ?? "�"} | Period: ${
+  } u)\nGroup: ${element.group ?? "???"} | Period: ${
     element.period
   }\n${clampSummary(element.summary)}`;
   tooltip.style.left = `${pointerScreen.x}px`;
@@ -261,7 +427,54 @@ function refreshVisibility() {
 
 function animate() {
   controls.update();
-  tableGroup.rotation.y = Math.sin(Date.now() * 0.0001) * 0.05;
+
+  tableGroup.children.forEach((child) => {
+    const targetPosition = child.userData.targetPosition;
+    if (targetPosition) {
+      child.position.lerp(targetPosition, 0.12);
+    }
+    const targetQuaternion = child.userData.targetQuaternion;
+    if (targetQuaternion) {
+      child.quaternion.slerp(targetQuaternion, 0.15);
+    }
+  });
+
+  tableGroup.position.lerp(groupTarget, 0.08);
+
+  const time = Date.now() * 0.0001;
+  let yawAmplitude = 0.03;
+  switch (layoutMode) {
+    case "table":
+      yawAmplitude = 0.05;
+      break;
+    case "wall":
+      yawAmplitude = 0.02;
+      break;
+    case "pyramid":
+      yawAmplitude = 0.035;
+      break;
+    case "sphere":
+      yawAmplitude = 0.018;
+      break;
+    case "helix":
+      yawAmplitude = 0.028;
+      break;
+  }
+
+  tableGroup.rotation.y = Math.sin(time) * yawAmplitude;
+  const desiredPitch =
+    layoutMode === "wall"
+      ? THREE.MathUtils.degToRad(-8)
+      : layoutMode === "pyramid"
+      ? THREE.MathUtils.degToRad(6)
+      : 0;
+  tableGroup.rotation.x = THREE.MathUtils.lerp(
+    tableGroup.rotation.x,
+    desiredPitch,
+    0.08
+  );
+  tableGroup.rotation.z = THREE.MathUtils.lerp(tableGroup.rotation.z, 0, 0.12);
+
   raycaster.setFromCamera(pointer, camera);
   const intersects = raycaster.intersectObjects(tableGroup.children, false);
   const first = intersects.find((i) => {
@@ -276,7 +489,10 @@ function animate() {
 
 function onPointerMove(event) {
   const target = event.target;
-  if (target instanceof HTMLElement && target.closest("#legend")) {
+  if (
+    target instanceof HTMLElement &&
+    target.closest("#legend, #control-panel")
+  ) {
     pointer.x = 99;
     pointer.y = 99;
     pointerScreen = { x: event.clientX, y: event.clientY };
@@ -303,6 +519,44 @@ window.addEventListener("pointerleave", () => {
   setHover(null);
 });
 window.addEventListener("resize", onResize);
+layoutMenu?.addEventListener("click", (event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLElement)) return;
+  const layout = target.dataset.layout;
+  if (!layout) return;
+  if (layout === layoutMode) return;
+  applyLayout(layout);
+});
+
+cameraMenu?.addEventListener("click", (event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLElement)) return;
+  const action = target.dataset.camera;
+  if (!action) return;
+
+  switch (action) {
+    case "zoom-in":
+      zoomCamera(0.82);
+      break;
+    case "zoom-out":
+      zoomCamera(1.18);
+      break;
+    case "tilt-up":
+      tiltCamera(6);
+      break;
+    case "tilt-down":
+      tiltCamera(-6);
+      break;
+    case "reset":
+      resetCameraView();
+      break;
+    default:
+      return;
+  }
+
+  target.blur();
+  setHover(null);
+});
 
 const legend = document.getElementById("legend");
 legend?.addEventListener("click", (event) => {
