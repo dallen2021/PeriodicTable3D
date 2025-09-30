@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>3D Periodic Table of Elements</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div id="ui">
+      <div id="title">3D Periodic Table of Elements</div>
+      <div id="legend">
+        <span class="legend-chip metal" data-category="metal">Metal</span>
+        <span class="legend-chip metalloid" data-category="metalloid"
+          >Metalloid</span
+        >
+        <span class="legend-chip nonmetal" data-category="nonmetal"
+          >Nonmetal</span
+        >
+        <span class="legend-chip noble-gas" data-category="noble-gas"
+          >Noble Gas</span
+        >
+        <span class="legend-chip halogen" data-category="halogen">Halogen</span>
+        <span class="legend-chip alkali-metal" data-category="alkali-metal"
+          >Alkali Metal</span
+        >
+        <span
+          class="legend-chip alkaline-earth-metal"
+          data-category="alkaline-earth-metal"
+          >Alkaline Earth</span
+        >
+        <span
+          class="legend-chip transition-metal"
+          data-category="transition-metal"
+          >Transition Metal</span
+        >
+        <span class="legend-chip lanthanoid" data-category="lanthanoid"
+          >Lanthanide</span
+        >
+        <span class="legend-chip actinoid" data-category="actinoid"
+          >Actinide</span
+        >
+      </div>
+      <div id="tooltip" hidden>
+        <div id="tooltip-symbol"></div>
+        <div id="tooltip-name"></div>
+        <div id="tooltip-details"></div>
+      </div>
+    </div>
+    <canvas id="scene"></canvas>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>
