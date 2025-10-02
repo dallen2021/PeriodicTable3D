@@ -1,4 +1,4 @@
-﻿import * as THREE from "three";
+import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { elements } from "./elements.js";
 
@@ -331,13 +331,16 @@ function updateLayoutTargets(mode) {
 const controlPanel = document.getElementById("control-panel");
 const layoutMenu = document.getElementById("layout-menu");
 const cameraMenu = document.getElementById("camera-menu");
+const layoutButtons = Array.from(
+  layoutMenu?.querySelectorAll(".layout-button") ?? []
+);
 
 function setActiveLayoutButton(mode) {
-  layoutMenu
-    ?.querySelectorAll(".layout-button")
-    .forEach((button) =>
-      button.classList.toggle("active", button.dataset.layout === mode)
-    );
+  layoutButtons.forEach((button) => {
+    const isActive = button.dataset.layout === mode;
+    button.classList.toggle("active", isActive);
+    button.setAttribute("aria-pressed", isActive ? "true" : "false");
+  });
 }
 
 function applyLayout(mode) {
@@ -519,14 +522,17 @@ window.addEventListener("pointerleave", () => {
   setHover(null);
 });
 window.addEventListener("resize", onResize);
-layoutMenu?.addEventListener("click", (event) => {
-  const target = event.target;
-  if (!(target instanceof HTMLElement)) return;
-  const layout = target.dataset.layout;
-  if (!layout) return;
-  if (layout === layoutMode) return;
-  applyLayout(layout);
+layoutButtons.forEach((button) => {
+  button.addEventListener("click", (event) => {
+    event.preventDefault();
+    const layout = button.dataset.layout;
+    if (!layout || layout === layoutMode) return;
+    applyLayout(layout);
+    button.blur();
+  });
 });
+
+setActiveLayoutButton(layoutMode);
 
 cameraMenu?.addEventListener("click", (event) => {
   const target = event.target;
