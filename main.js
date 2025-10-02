@@ -16,6 +16,7 @@ const renderer = new THREE.WebGLRenderer({
 renderer.setPixelRatio(Math.min(window.devicePixelRatio ?? 1, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
+const maxAnisotropy = renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 1;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x04060a);
@@ -45,7 +46,7 @@ scene.add(new THREE.AmbientLight(0xcad6ff, 0.55));
 const keyLight = new THREE.DirectionalLight(0xffffff, 0.8);
 keyLight.position.set(20, 35, 12);
 keyLight.castShadow = true;
-keyLight.shadow.mapSize.set(1024, 1024);
+keyLight.shadow.mapSize.set(768, 768);
 scene.add(keyLight);
 
 const rimLight = new THREE.DirectionalLight(0x4b6bff, 0.5);
@@ -62,6 +63,8 @@ const floor = new THREE.Mesh(floorGeometry, floorMaterial);
 floor.receiveShadow = true;
 floor.rotation.x = -Math.PI / 2;
 floor.position.y = -5;
+const floorBaseY = floor.position.y;
+let floorTargetY = floorBaseY;
 scene.add(floor);
 
 const halogens = new Set([9, 17, 35, 53, 85, 117]);
@@ -131,8 +134,8 @@ function clampSummary(text) {
 
 function createLabelTexture(element, colorHex) {
   const canvasLabel = document.createElement("canvas");
-  canvasLabel.width = 512;
-  canvasLabel.height = 640;
+  canvasLabel.width = 384;
+  canvasLabel.height = 480;
   const ctx = canvasLabel.getContext("2d");
 
   const gradient = ctx.createLinearGradient(
@@ -147,30 +150,29 @@ function createLabelTexture(element, colorHex) {
   ctx.fillRect(0, 0, canvasLabel.width, canvasLabel.height);
 
   ctx.fillStyle = "rgba(255,255,255,0.2)";
-  ctx.fillRect(0, 0, canvasLabel.width, 140);
+  ctx.fillRect(0, 0, canvasLabel.width, 105);
 
   ctx.fillStyle = "rgba(255,255,255,0.85)";
-  ctx.font = "48px 'Segoe UI', sans-serif";
-  ctx.fillText(`No. ${element.number}`, 24, 80);
+  ctx.font = "36px 'Segoe UI', sans-serif";
+  ctx.fillText(`No. ${element.number}`, 18, 60);
 
-  ctx.font = "bold 220px 'Segoe UI', sans-serif";
+  ctx.font = "bold 165px 'Segoe UI', sans-serif";
   ctx.fillStyle = "#ffffff";
   ctx.textBaseline = "middle";
-  ctx.fillText(element.symbol, 24, 360);
+  ctx.fillText(element.symbol, 18, 270);
 
-  ctx.font = "64px 'Segoe UI', sans-serif";
-  ctx.fillText(element.name, 24, 520);
+  ctx.font = "48px 'Segoe UI', sans-serif";
+  ctx.fillText(element.name, 18, 390);
 
-  ctx.font = "44px 'Segoe UI', sans-serif";
+  ctx.font = "33px 'Segoe UI', sans-serif";
   ctx.fillStyle = "rgba(255,255,255,0.7)";
-  ctx.fillText(`${formatMass(element.atomicMass)} u`, 24, 580);
+  ctx.fillText(`${formatMass(element.atomicMass)} u`, 18, 435);
 
   const texture = new THREE.CanvasTexture(canvasLabel);
-  texture.anisotropy = 8;
+  texture.anisotropy = Math.min(maxAnisotropy, 4);
   texture.needsUpdate = true;
   return texture;
 }
-
 const origin = new THREE.Vector3(0, 0, 0);
 const upVector = new THREE.Vector3(0, 1, 0);
 const baseForward = new THREE.Vector3(0, 0, 1);
@@ -319,6 +321,7 @@ function createTile(element) {
 }
 
 elements.forEach(createTile);
+updateFloorTarget();
 function updateLayoutTargets(mode) {
   tableGroup.children.forEach((child) => {
     const { element } = child.userData;
@@ -326,6 +329,22 @@ function updateLayoutTargets(mode) {
     child.userData.targetPosition = position;
     child.userData.targetQuaternion = quaternion;
   });
+}
+
+function updateFloorTarget() {
+  let minGlobal = Infinity;
+  tableGroup.children.forEach((child) => {
+    const targetPosition = child.userData.targetPosition;
+    if (!targetPosition) return;
+    const candidate = targetPosition.y + groupTarget.y;
+    if (candidate < minGlobal) {
+      minGlobal = candidate;
+    }
+  });
+  if (!Number.isFinite(minGlobal)) return;
+  const clearance = tileHeight * 0.7;
+  const desired = minGlobal - clearance;
+  floorTargetY = desired < floorBaseY ? desired : floorBaseY;
 }
 
 const controlPanel = document.getElementById("control-panel");
@@ -349,6 +368,7 @@ function applyLayout(mode) {
   const anchor = layoutAnchors[layoutMode] ?? origin;
   groupTarget.copy(anchor);
   updateLayoutTargets(layoutMode);
+  updateFloorTarget();
   setActiveLayoutButton(layoutMode);
   setHover(null);
   refreshVisibility();
@@ -443,6 +463,11 @@ function animate() {
   });
 
   tableGroup.position.lerp(groupTarget, 0.08);
+  floor.position.y = THREE.MathUtils.lerp(
+    floor.position.y,
+    floorTargetY,
+    0.08
+  );
 
   const time = Date.now() * 0.0001;
   let yawAmplitude = 0.03;
